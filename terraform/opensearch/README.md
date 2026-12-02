@@ -54,6 +54,7 @@ No modules.
 | <a name="input_data_node_count"></a> [data\_node\_count](#input\_data\_node\_count) | Number of data nodes | `number` | `3` | no |
 | <a name="input_data_node_instance_type"></a> [data\_node\_instance\_type](#input\_data\_node\_instance\_type) | Instance type for data nodes | `string` | `"r6g.xlarge.search"` | no |
 | <a name="input_dedicated_master_enabled"></a> [dedicated\_master\_enabled](#input\_dedicated\_master\_enabled) | Enable dedicated master nodes. Recommended for prod, unnecessary for dev single-node clusters. | `bool` | `true` | no |
+| <a name="input_ebs_iops"></a> [ebs\_iops](#input\_ebs\_iops) | Provisioned IOPS per data node for gp3 volumes. Null leaves the AWS default. Large volumes need a minimum (for example 9000 at 3000 GB). | `number` | `null` | no |
 | <a name="input_ebs_volume_type"></a> [ebs\_volume\_type](#input\_ebs\_volume\_type) | EBS volume type | `string` | `"gp3"` | no |
 | <a name="input_encryption_at_rest"></a> [encryption\_at\_rest](#input\_encryption\_at\_rest) | Enable encryption at rest | `bool` | `true` | no |
 | <a name="input_engine_version"></a> [engine\_version](#input\_engine\_version) | OpenSearch engine version (e.g. OpenSearch\_2.17). Pin to the deployed version to prevent unintended upgrades. | `string` | `"OpenSearch_2.19"` | no |
@@ -145,6 +146,23 @@ task opensearch:deploy VENUE=dev
 
 - **Smoke test** (`scripts/smoke-test.sh`): [Phase 1 Verify](../README.md#phase-1---bootstrap-opensearch).
 - **OpenSearch UI access** (one-time VPC authorization of `application.opensearchservice.amazonaws.com`): [Phase 8, step 2](../README.md#phase-8---opensearch-ui-application).
+- **Plan an unmerged module change** without editing `ref=` or `module_ref`: [Testing an unmerged change](../README.md#testing-an-unmerged-change).
+
+## Endpoint DNS
+
+The domain's AWS-generated endpoint (`vpc-<domain>-<id>.<region>.es.amazonaws.com`) is published in AWS public DNS and resolves to the domain's private IP addresses. It cannot be removed:
+
+- AWS documents that the service assigns a public DNS hostname to a VPC domain's endpoint and that clients must use a public DNS service to resolve it ([VPC domains, Architecture](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vpc.html)).
+- The [`DomainEndpointOptions` API](https://docs.aws.amazon.com/opensearch-service/latest/APIReference/API_DomainEndpointOptions.html) has no option to hide or disable the generated endpoint.
+- A Route 53 private hosted zone only changes answers inside the associated VPC. The public record is in an AWS-owned zone.
+
+The public name discloses the domain's private addresses; it does not make the domain reachable. Access is limited to:
+
+- the VPC: the domain has no public endpoint;
+- the security group, which allows HTTPS only from the Logstash and Firehose security groups;
+- the domain access policy, which allows only the named IAM roles and requires signed requests.
+
+Consumers read the generated endpoint from SSM (`/pds/o11y-platform/opensearch/opensearch_endpoint`). Keep the generated name out of repositories, tickets, and logs.
 
 ## Upgrade
 

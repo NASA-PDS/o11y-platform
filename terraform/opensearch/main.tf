@@ -109,6 +109,7 @@ resource "aws_opensearch_domain" "this" { #NOSONAR
     ebs_enabled = true
     volume_type = var.ebs_volume_type
     volume_size = var.ebs_volume_gb
+    iops        = var.ebs_iops
   }
 
   encrypt_at_rest {
