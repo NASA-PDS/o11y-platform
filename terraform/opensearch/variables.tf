@@ -68,6 +68,12 @@ variable "ebs_volume_type" {
   default     = "gp3"
 }
 
+variable "ebs_iops" {
+  type        = number
+  description = "Provisioned IOPS per data node for gp3 volumes. Null leaves the AWS default. Large volumes need a minimum (for example 9000 at 3000 GB)."
+  default     = null
+}
+
 variable "node_to_node_encryption" {
   type        = bool
   description = "Enable node-to-node encryption"
