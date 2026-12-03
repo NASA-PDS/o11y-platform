@@ -175,3 +175,26 @@ Update `engine_version` in the Terragrunt inputs and re-apply. AWS performs a bl
 ### Node count or instance type
 
 Update `data_node_count`, `data_node_instance_type`, or `master_node_instance_type` and re-apply. When scaling a single-node dev cluster to multi-node, also set `zone_awareness_enabled = true` and provide one `vpc_subnet_ids` entry per AZ. This is a domain configuration update (about 10 minutes), not a replacement.
+
+### Storage size and IOPS
+
+Update `ebs_volume_gb` and, for large volumes, `ebs_iops` in the Terragrunt inputs and re-apply. Both are per data node.
+
+- **Volume limit:** the maximum gp3 volume size depends on the instance type. Check it before choosing a size:
+
+  ```bash
+  INSTANCE_TYPE="<data-node-instance-type>"
+  ENGINE_VERSION="<engine-version>"
+  aws opensearch describe-instance-type-limits --instance-type "${INSTANCE_TYPE}" --engine-version "${ENGINE_VERSION}"
+  ```
+
+- **IOPS:** gp3 volumes have a baseline of 3000 IOPS, and large volumes need a higher minimum (for example 9000 IOPS at 3000 GB). `ebs_iops` defaults to `null`, which sends the current value, so AWS rejects a large volume unless `ebs_iops` is set in the same change.
+- **Blue/green:** AWS can apply the change as a blue/green deployment that builds new nodes and copies every shard. It takes hours, indexing continues, and it cannot be cancelled once started. On a red cluster or a full disk the copy can stall, so start it only when the cluster is green or yellow and every data node has free space. To free space first, see [OpenSearch disk full](https://github.com/NASA-PDS/o11y-cloudfront-batch/blob/main/docs/operations.md#opensearch-disk-full).
+- **Progress:**
+
+  ```bash
+  DOMAIN_NAME="<domain-name>"
+  aws opensearch describe-domain-change-progress --domain-name "${DOMAIN_NAME}"
+  ```
+
+- **Afterward:** confirm the cluster is green, replicas are at their intended count, and consumers are indexing (see the smoke test above). AWS limits how often a volume can be modified, so choose the size with room to grow.
