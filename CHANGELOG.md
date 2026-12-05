@@ -1,8 +1,8 @@
 # Changelog
 
-## [release/1.1.0](https://github.com/NASA-PDS/o11y-platform/tree/release/1.1.0) (2026-12-02)
+## [v1.1.0](https://github.com/NASA-PDS/o11y-platform/tree/v1.1.0) (2026-12-02)
 
-[Full Changelog](https://github.com/NASA-PDS/o11y-platform/compare/v1.0.0...release/1.1.0)
+[Full Changelog](https://github.com/NASA-PDS/o11y-platform/compare/v1.0.0...v1.1.0)
 
 **Other closed issues:**
 
