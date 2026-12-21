@@ -942,6 +942,22 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 - Step 2 precedes the consumer destroys because `opensearch` reads the consumer role ARNs and security group IDs from SSM while a flag is `true`, and its security group has ingress rules that reference the consumer security groups. Destroying a consumer first breaks those lookups and blocks deletion of the referenced security group.
 - Streaming and Logstash destroy details: [streaming Destroy](https://github.com/NASA-PDS/o11y-cloudfront-streaming/blob/main/terraform/README.md#destroy), [batch Teardown](https://github.com/NASA-PDS/o11y-cloudfront-batch/blob/main/terraform/README.md#teardown).
 
+**Scripted teardown**
+
+[`scripts/teardown.sh`](scripts/teardown.sh) runs the steps above for one venue. It reads the venue, the `cds-infra-deploy` checkout path, and the three SSO profiles from environment variables, and switches profiles per step. It asks you to type the venue name before it starts, and it pauses for step 1 and for the flag edit in step 2.
+
+```bash
+export VENUE="dev"
+export CDS_INFRA_DEPLOY_DIR="<path-to-cds-infra-deploy-checkout>"
+export PROFILE_ADMIN="<admin-sso-profile>"
+export PROFILE_PLATFORM_ENGINEER="<platform-engineer-sso-profile>"
+export PROFILE_POWER_USER="<power-user-sso-profile>"
+
+terraform/scripts/teardown.sh
+```
+
+Pass `--from-step N` to resume at step N after a failure. Step 8 runs only with `--include-private-hosted-zone`.
+
 ## Architecture notes
 
 - **State:** S3 backend, keys `o11y-platform/opensearch.tfstate` and `o11y-platform/opensearch-ui.tfstate`. Bucket, region, and lock come from Terragrunt in `cds-infra-deploy`.
