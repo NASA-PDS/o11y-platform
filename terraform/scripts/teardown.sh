@@ -4,9 +4,7 @@
 # Required environment:
 #   VENUE                       dev | test | prod
 #   CDS_INFRA_DEPLOY_DIR        path to a cds-infra-deploy checkout
-#   PROFILE_ADMIN               admin SSO profile
-#   PROFILE_PLATFORM_ENGINEER   platform engineer SSO profile
-#   PROFILE_POWER_USER          power user SSO profile
+#   PROFILE_ADMIN               admin SSO profile, used for every step
 # Optional environment:
 #   REGION                      AWS region (default: us-west-2)
 #
@@ -39,7 +37,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-for var in VENUE CDS_INFRA_DEPLOY_DIR PROFILE_ADMIN PROFILE_PLATFORM_ENGINEER PROFILE_POWER_USER; do
+for var in VENUE CDS_INFRA_DEPLOY_DIR PROFILE_ADMIN; do
   if [[ -z "${!var:-}" ]]; then
     echo "Missing required environment variable: ${var}" >&2
     exit 2
@@ -58,8 +56,8 @@ export AWS_DEFAULT_REGION="${REGION}"
 OPENSEARCH_TG="${CDS_INFRA_DEPLOY_DIR}/venues/${VENUE}/o11y-platform/opensearch/terragrunt.hcl"
 UI_DIR="${CDS_INFRA_DEPLOY_DIR}/venues/${VENUE}/o11y-platform/opensearch-ui"
 
-use_profile() {
-  eval "$(aws configure export-credentials --profile "$1" --format env)"
+use_admin_profile() {
+  eval "$(aws configure export-credentials --profile "${PROFILE_ADMIN}" --format env)"
   unset AWS_PROFILE
 }
 
@@ -83,14 +81,16 @@ if [[ "${CONFIRM}" != "${VENUE}" ]]; then
   exit 1
 fi
 
+use_admin_profile
+
 if step 1; then
-  echo "== Step 1: turn off the CloudFront integration (Platform Engineer)"
+  echo "== Step 1: turn off the CloudFront integration"
   echo "Follow 'Disabling o11y' in the pdc-cds-infra cloudfront/pds-main README for both flags."
   pause "Both flags are disabled and applied."
 fi
 
 if step 2; then
-  echo "== Step 2: revoke the consumers' OpenSearch access (Power User)"
+  echo "== Step 2: revoke the consumers' OpenSearch access"
   while ! grep -Eq '^\s*o11y_cloudfront_batch_enabled\s*=\s*false' "${OPENSEARCH_TG}" \
     || ! grep -Eq '^\s*o11y_cloudfront_streaming_enabled\s*=\s*false' "${OPENSEARCH_TG}"; do
     echo "Set both flags to false in ${OPENSEARCH_TG}:"
@@ -98,7 +98,6 @@ if step 2; then
     echo "  o11y_cloudfront_streaming_enabled = false"
     pause "Edit the file."
   done
-  use_profile "${PROFILE_POWER_USER}"
   (cd "${CDS_INFRA_DEPLOY_DIR}" && task plan VENUE="${VENUE}" COMPONENT=o11y-platform/opensearch)
   echo "Expect: consumer role ARNs leave the access policy, two ingress rules are destroyed,"
   echo "and aws_opensearch_domain.this is not replaced."
@@ -111,28 +110,24 @@ if step 2; then
 fi
 
 if step 3; then
-  echo "== Step 3: destroy streaming and Logstash (Platform Engineer)"
-  use_profile "${PROFILE_PLATFORM_ENGINEER}"
+  echo "== Step 3: destroy streaming and Logstash"
   destroy o11y-cloudfront-streaming/streaming
   destroy o11y-cloudfront-batch/logstash
 fi
 
 if step 4; then
-  echo "== Step 4: destroy the batch bucket (Power User)"
-  use_profile "${PROFILE_POWER_USER}"
+  echo "== Step 4: destroy the batch bucket"
   destroy o11y-cloudfront-batch/s3
 fi
 
 if step 5; then
-  echo "== Step 5: destroy the IAM roles (Admin)"
-  use_profile "${PROFILE_ADMIN}"
+  echo "== Step 5: destroy the IAM roles"
   destroy o11y-cloudfront-streaming/iam
   destroy o11y-cloudfront-batch/iam
 fi
 
 if step 6; then
-  echo "== Step 6: remove the UI application (Power User)"
-  use_profile "${PROFILE_POWER_USER}"
+  echo "== Step 6: remove the UI application"
   APP_ID="$(cd "${UI_DIR}" && terragrunt output -raw application_id)"
   echo "Application ID: ${APP_ID}"
   (cd "${UI_DIR}" && terragrunt state rm aws_opensearch_application.this)
@@ -155,14 +150,12 @@ if step 6; then
 fi
 
 if step 7; then
-  echo "== Step 7: destroy the domain (Power User)"
-  use_profile "${PROFILE_POWER_USER}"
+  echo "== Step 7: destroy the domain"
   destroy o11y-platform/opensearch
 fi
 
 if step 8 && [[ "${INCLUDE_PHZ}" == "true" ]]; then
-  echo "== Step 8: destroy the private hosted zone (Power User)"
-  use_profile "${PROFILE_POWER_USER}"
+  echo "== Step 8: destroy the private hosted zone"
   destroy pdc-cds-infra/private-hosted-zone
 elif step 8; then
   echo "== Step 8 skipped: pass --include-private-hosted-zone if no other component in ${VENUE} uses the zone."

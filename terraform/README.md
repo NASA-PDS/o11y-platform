@@ -944,14 +944,12 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
 **Scripted teardown**
 
-[`scripts/teardown.sh`](scripts/teardown.sh) runs the steps above for one venue. It reads the venue, the `cds-infra-deploy` checkout path, and the three SSO profiles from environment variables, and switches profiles per step. It asks you to type the venue name before it starts, and it pauses for step 1 and for the flag edit in step 2.
+[`scripts/teardown.sh`](scripts/teardown.sh) runs the steps above for one venue. It reads the venue, the `cds-infra-deploy` checkout path, and an admin SSO profile from environment variables, and runs every step with that profile. It asks you to type the venue name before it starts, and it pauses for step 1 and for the flag edit in step 2.
 
 ```bash
 export VENUE="dev"
 export CDS_INFRA_DEPLOY_DIR="<path-to-cds-infra-deploy-checkout>"
 export PROFILE_ADMIN="<admin-sso-profile>"
-export PROFILE_PLATFORM_ENGINEER="<platform-engineer-sso-profile>"
-export PROFILE_POWER_USER="<power-user-sso-profile>"
 
 terraform/scripts/teardown.sh
 ```
