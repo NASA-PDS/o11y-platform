@@ -898,8 +898,8 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
    ```bash
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-streaming/streaming
 
-   INSTANCE_ID_PARAM="/pds/o11y-cloudfront-batch/ec2/logstash_instance_id"
-   INSTANCE_ID=$(aws ssm get-parameter --region "${REGION}" --name "${INSTANCE_ID_PARAM}" --query Parameter.Value --output text)
+   INSTANCE_NAME="pds-o11y-cloudfront-batch"
+   INSTANCE_ID=$(aws ec2 describe-instances --region "${REGION}" --filters "Name=tag:Name,Values=${INSTANCE_NAME}" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query "Reservations[].Instances[].InstanceId" --output text)
    aws ec2 modify-instance-attribute --region "${REGION}" --instance-id "${INSTANCE_ID}" --no-disable-api-termination
    aws ec2 describe-instance-attribute --region "${REGION}" --instance-id "${INSTANCE_ID}" --attribute disableApiTermination --query DisableApiTermination.Value --output text
 
