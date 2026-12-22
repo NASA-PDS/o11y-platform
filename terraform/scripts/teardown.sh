@@ -87,36 +87,45 @@ if step 1; then
   echo "== Step 1: turn off the CloudFront integration"
   cat <<EOF
 CloudFront rejects deleting a real-time log config that a distribution still
-references, so detach it before anything else is destroyed. Run these in another
-terminal with the same admin credentials.
+references, so disabling streaming takes two ordinary applies: the first detaches
+the log config from the cache behaviors, the second destroys it. Run these in
+another terminal with the same admin credentials.
+
+If both flags are already false and the log config is gone, step 1 is already done.
+Details: https://github.com/NASA-PDS/pdc-cds-infra/blob/develop/terraform/cloudfront/pds-main/README.md#disabling-o11y
+
+Apply 1: detach the log config.
 
 a. In ${CDS_INFRA_DEPLOY_DIR}/venues/${VENUE}/pdc-cds-infra/cloudfront/pds-main/terragrunt.hcl
-   set both flags to false:
+   set:
 
-     enable_o11y_batch     = false
-     enable_o11y_streaming = false
+     enable_o11y_batch                = false
+     enable_o11y_streaming            = true
+     attach_o11y_streaming_log_config = false
 
-b. Remove the log config from Terraform state (no change in AWS):
-
-     cd ${CDS_INFRA_DEPLOY_DIR}/venues/${VENUE}/pdc-cds-infra/cloudfront/pds-main
-     terragrunt state rm 'aws_cloudfront_realtime_log_config.o11y_streaming[0]'
-
-c. Plan and apply. The plan must show only the distribution update
-   (realtime_log_config_arn becomes null) and a bucket policy change, with no destroy:
+b. Plan and apply. The plan must update the distribution (the log config is
+   detached from the cache behaviors) and must not show the log config being destroyed:
 
      cd ${CDS_INFRA_DEPLOY_DIR}
      task plan  VENUE=${VENUE} COMPONENT=pdc-cds-infra/cloudfront/pds-main
      task apply VENUE=${VENUE} COMPONENT=pdc-cds-infra/cloudfront/pds-main
-
-d. Delete the log config and confirm no distribution references it:
-
-     aws cloudfront list-distributions-by-realtime-log-config --realtime-log-config-name pds-cloudfront-realtime-log-config
-     aws cloudfront delete-realtime-log-config --name pds-cloudfront-realtime-log-config
-
-If the flags are already false and the log config no longer exists (the first
-command in d reports it missing), step 1 is already done.
 EOF
-  pause "Steps a-d are complete."
+  pause "Apply 1 is complete."
+  cat <<EOF
+
+Apply 2: destroy the log config.
+
+c. In the same terragrunt.hcl set:
+
+     enable_o11y_streaming = false
+
+d. Plan and apply. The plan shows the log config destroy and the Firehose bucket
+   policy statement removal:
+
+     task plan  VENUE=${VENUE} COMPONENT=pdc-cds-infra/cloudfront/pds-main
+     task apply VENUE=${VENUE} COMPONENT=pdc-cds-infra/cloudfront/pds-main
+EOF
+  pause "Apply 2 is complete."
 fi
 
 if step 2; then

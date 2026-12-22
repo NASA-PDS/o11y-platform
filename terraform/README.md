@@ -570,7 +570,7 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 **Notes**
 
 - Runs after Phases 4 and 5 so the stream exists and OpenSearch accepts both consumers before CloudFront starts sending logs.
-- To roll back, follow [Disabling o11y](https://github.com/NASA-PDS/pdc-cds-infra/blob/main/terraform/cloudfront/pds-main/README.md#disabling-o11y). Setting the flag to `false` and applying once can fail with `RealtimeLogConfigInUse`.
+- To roll back, follow [Disabling o11y](https://github.com/NASA-PDS/pdc-cds-infra/blob/develop/terraform/cloudfront/pds-main/README.md#disabling-o11y): disable streaming with two applies (set `attach_o11y_streaming_log_config = false`, then `enable_o11y_streaming = false`), because CloudFront rejects deleting a log config a distribution still references (`RealtimeLogConfigInUse`).
 - `enable_o11y_batch` is needed only if `S3_CF_BUCKET_NAME` is set.
 - The bucket policy check needs `s3:GetBucketPolicy`.
 - The streaming smoke test stops at Kinesis. OpenSearch delivery is checked in [Phase 9](#phase-9---end-to-end-verify).
@@ -843,7 +843,7 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
 **Steps**
 
-1. Turn off the CloudFront integration (Platform Engineer). Follow [Disabling o11y](https://github.com/NASA-PDS/pdc-cds-infra/blob/main/terraform/cloudfront/pds-main/README.md#disabling-o11y) for both flags. Disabling streaming takes extra steps because CloudFront rejects deleting a log config that a distribution still references.
+1. Turn off the CloudFront integration (Platform Engineer). CloudFront rejects deleting a log config that a distribution still references, so streaming is disabled with two applies. Details: [Disabling o11y](https://github.com/NASA-PDS/pdc-cds-infra/blob/develop/terraform/cloudfront/pds-main/README.md#disabling-o11y). If both flags are already `false` and the log config is gone, skip this step.
 
    Export the credentials first:
 
@@ -851,6 +851,38 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
    eval $(aws configure export-credentials --profile "${PROFILE_PLATFORM_ENGINEER}" --format env)
    unset AWS_PROFILE
    ```
+
+   Apply 1 detaches the log config. In `venues/<venue>/pdc-cds-infra/cloudfront/pds-main/terragrunt.hcl` set:
+
+   ```hcl
+   enable_o11y_batch                = false
+   enable_o11y_streaming            = true
+   attach_o11y_streaming_log_config = false
+   ```
+
+   Then:
+
+   ```bash
+   task plan  VENUE="${VENUE}" COMPONENT=pdc-cds-infra/cloudfront/pds-main
+   task apply VENUE="${VENUE}" COMPONENT=pdc-cds-infra/cloudfront/pds-main
+   ```
+
+   Expect: the plan detaches the log config from the cache behaviors and does not destroy it.
+
+   Apply 2 destroys the log config. In the same file set:
+
+   ```hcl
+   enable_o11y_streaming = false
+   ```
+
+   Then:
+
+   ```bash
+   task plan  VENUE="${VENUE}" COMPONENT=pdc-cds-infra/cloudfront/pds-main
+   task apply VENUE="${VENUE}" COMPONENT=pdc-cds-infra/cloudfront/pds-main
+   ```
+
+   Expect: the plan destroys the log config and removes the Firehose bucket policy statement.
 
 2. Revoke the consumers' OpenSearch access (Power User). Set both flags to `false` in `venues/<venue>/o11y-platform/opensearch/terragrunt.hcl`:
 
@@ -944,7 +976,7 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
 **Scripted teardown**
 
-[`scripts/teardown.sh`](scripts/teardown.sh) runs the steps above for one venue. It reads the venue, the `cds-infra-deploy` checkout path, and an admin SSO profile from environment variables, and runs every step with that profile. It asks you to type the venue name before it starts, and it pauses for step 1 and for the flag edit in step 2.
+[`scripts/teardown.sh`](scripts/teardown.sh) runs the steps above for one venue. It reads the venue, the `cds-infra-deploy` checkout path, and an admin SSO profile from environment variables, and runs every step with that profile. It asks you to type the venue name before it starts, and it pauses after each of the two applies in step 1 and for the flag edit in step 2.
 
 ```bash
 export VENUE="dev"
