@@ -825,7 +825,7 @@ task plan VENUE="${VENUE}" COMPONENT=o11y-platform/opensearch
 
 ## Teardown
 
-Irreversible: this deletes all indexed data and the UI workspaces. Destroy in reverse phase order, using the tier that created each resource.
+Irreversible: this deletes all indexed data and the UI workspaces. Destroy in reverse phase order. Run every step with admin credentials.
 
 **Setup**
 
@@ -834,23 +834,16 @@ VENUE="dev"                                       # dev | test | prod
 REGION="us-west-2"
 CDS_INFRA_DEPLOY_DIR="<path-to-cds-infra-deploy-checkout>"
 PROFILE_ADMIN="<admin-sso-profile>"
-PROFILE_PLATFORM_ENGINEER="<platform-engineer-sso-profile>"
-PROFILE_POWER_USER="<power-user-sso-profile>"
 
 export AWS_DEFAULT_REGION="${REGION}"
+eval $(aws configure export-credentials --profile "${PROFILE_ADMIN}" --format env)
+unset AWS_PROFILE
 cd "${CDS_INFRA_DEPLOY_DIR}"
 ```
 
 **Steps**
 
-1. Turn off the CloudFront integration (Platform Engineer). CloudFront rejects deleting a log config that a distribution still references, so streaming is disabled with two applies. Details: [Disabling o11y](https://github.com/NASA-PDS/pdc-cds-infra/blob/develop/terraform/cloudfront/pds-main/README.md#disabling-o11y). If both flags are already `false` and the log config is gone, skip this step.
-
-   Export the credentials first:
-
-   ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_PLATFORM_ENGINEER}" --format env)
-   unset AWS_PROFILE
-   ```
+1. Turn off the CloudFront integration. CloudFront rejects deleting a log config that a distribution still references, so streaming is disabled with two applies. Details: [Disabling o11y](https://github.com/NASA-PDS/pdc-cds-infra/blob/develop/terraform/cloudfront/pds-main/README.md#disabling-o11y). If both flags are already `false` and the log config is gone, skip this step.
 
    Apply 1 detaches the log config. In `venues/<venue>/pdc-cds-infra/cloudfront/pds-main/terragrunt.hcl` set:
 
@@ -884,7 +877,7 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
    Expect: the plan destroys the log config and removes the Firehose bucket policy statement.
 
-2. Revoke the consumers' OpenSearch access (Power User). Set both flags to `false` in `venues/<venue>/o11y-platform/opensearch/terragrunt.hcl`:
+2. Revoke the consumers' OpenSearch access. Set both flags to `false` in `venues/<venue>/o11y-platform/opensearch/terragrunt.hcl`:
 
    ```hcl
    o11y_cloudfront_batch_enabled     = false
@@ -894,50 +887,35 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
    Then:
 
    ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_POWER_USER}" --format env)
-   unset AWS_PROFILE
-
    task plan  VENUE="${VENUE}" COMPONENT=o11y-platform/opensearch
    task apply VENUE="${VENUE}" COMPONENT=o11y-platform/opensearch
    ```
 
    Expect: the consumer role ARNs leave the access policy and the two ingress rules are destroyed. No `aws_opensearch_domain.this` replacement.
 
-3. Destroy streaming and Logstash (Platform Engineer):
+3. Destroy streaming and Logstash:
 
    ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_PLATFORM_ENGINEER}" --format env)
-   unset AWS_PROFILE
-
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-streaming/streaming
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-batch/logstash
    ```
 
-4. Destroy the batch bucket (Power User):
+4. Destroy the batch bucket:
 
    ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_POWER_USER}" --format env)
-   unset AWS_PROFILE
-
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-batch/s3
    ```
 
-5. Destroy the IAM roles (Admin):
+5. Destroy the IAM roles:
 
    ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_ADMIN}" --format env)
-   unset AWS_PROFILE
-
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-streaming/iam
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-batch/iam
    ```
 
-6. Remove the UI application (Power User). This deletes its workspaces. The application has `prevent_destroy`, so `task destroy` fails; drop it from state and delete it directly:
+6. Remove the UI application. This deletes its workspaces. The application has `prevent_destroy`, so `task destroy` fails; drop it from state and delete it directly:
 
    ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_POWER_USER}" --format env)
-   unset AWS_PROFILE
-
    cd "${CDS_INFRA_DEPLOY_DIR}/venues/${VENUE}/o11y-platform/opensearch-ui"
    APP_ID=$(terragrunt output -raw application_id)
    terragrunt state rm aws_opensearch_application.this
@@ -953,16 +931,13 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
    Expect: `ResourceNotFoundException`, or `DELETING` (wait and re-run).
 
-7. Destroy the domain (Power User):
+7. Destroy the domain:
 
    ```bash
-   eval $(aws configure export-credentials --profile "${PROFILE_POWER_USER}" --format env)
-   unset AWS_PROFILE
-
    task destroy VENUE="${VENUE}" COMPONENT=o11y-platform/opensearch
    ```
 
-8. Destroy the private hosted zone (Power User), only if no other component in the venue uses it. Do this after step 3 has destroyed the Logstash record. The zone is not force-destroyed, so the destroy fails while any record remains:
+8. Destroy the private hosted zone, only if no other component in the venue uses it. Do this after step 3 has destroyed the Logstash record. The zone is not force-destroyed, so the destroy fails while any record remains:
 
    ```bash
    task destroy VENUE="${VENUE}" COMPONENT=pdc-cds-infra/private-hosted-zone
