@@ -502,7 +502,7 @@ Expect:
 * **Tier:** Platform Engineer.
 * **Needs:** Phases 2a, 2b, 4, and 5.
 * **Time:** about 15 min, mostly waiting for the distribution to deploy.
-* **Creates:** the CloudFront real-time log config (to Kinesis) and the `AllowO11yBatchLogstashRead` and `AllowFirehoseWrite` statements on the `pds-logs-<venue>` bucket policy.
+* **Creates:** the CloudFront real-time log config (to Kinesis), its attachment to the `/data*` and `/data/store/img*` cache behaviors (`attach_o11y_streaming_log_config`), and the `AllowO11yBatchLogstashRead` and `AllowFirehoseWrite` statements on the `pds-logs-<venue>` bucket policy.
 * **Inputs:** [pds-main o11y integration](https://github.com/NASA-PDS/pdc-cds-infra/blob/main/terraform/cloudfront/pds-main/README.md#o11y-integration).
 
 **Setup**
@@ -521,14 +521,14 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
 **Steps**
 
-1. Confirm both flags are `true`:
+1. Confirm the three flags are `true`:
 
    ```bash
-   grep -nE 'enable_o11y_(batch|streaming)' \
+   grep -nE 'enable_o11y_(batch|streaming)|attach_o11y_streaming_log_config' \
      "venues/${VENUE}/pdc-cds-infra/cloudfront/pds-main/terragrunt.hcl"
    ```
 
-   Expect: `true` or no match (the module default is `true`).
+   Expect: `true` or no match (the module default is `true`). `attach_o11y_streaming_log_config` attaches the real-time log config to the `/data*` and `/data/store/img*` cache behaviors; it takes effect only while `enable_o11y_streaming` is `true`. If it is `false`, the log config is created but not attached, so no logs reach Kinesis.
 
 2. Plan and apply:
 
