@@ -153,16 +153,11 @@ if step 3; then
   destroy o11y-cloudfront-streaming/streaming
 
   echo "Turning off EC2 termination protection on the Logstash instance"
-  INSTANCE_ID="$(aws ec2 describe-instances --region "${REGION}" \
-    --filters "Name=tag:Name,Values=pds-o11y-cloudfront-batch" \
-    "Name=instance-state-name,Values=pending,running,stopping,stopped" \
-    --query "Reservations[].Instances[].InstanceId" --output text)"
-  if [[ -n "${INSTANCE_ID}" ]]; then
-    aws ec2 modify-instance-attribute --region "${REGION}" \
-      --instance-id "${INSTANCE_ID}" --no-disable-api-termination
-  else
-    echo "No Logstash instance found; skipping."
-  fi
+  INSTANCE_ID="$(aws ssm get-parameter --region "${REGION}" \
+    --name /pds/o11y-cloudfront-batch/ec2/logstash_instance_id \
+    --query Parameter.Value --output text)"
+  aws ec2 modify-instance-attribute --region "${REGION}" \
+    --instance-id "${INSTANCE_ID}" --no-disable-api-termination
 
   destroy o11y-cloudfront-batch/logstash
 fi
