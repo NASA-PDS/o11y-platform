@@ -893,12 +893,20 @@ cd "${CDS_INFRA_DEPLOY_DIR}"
 
    Expect: the consumer role ARNs leave the access policy and the two ingress rules are destroyed. No `aws_opensearch_domain.this` replacement.
 
-3. Destroy streaming and Logstash:
+3. Destroy streaming and Logstash. The Logstash instance has EC2 termination protection (`disable_api_termination`), so turn it off before destroying `logstash`:
 
    ```bash
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-streaming/streaming
+
+   INSTANCE_ID_PARAM="/pds/o11y-cloudfront-batch/ec2/logstash_instance_id"
+   INSTANCE_ID=$(aws ssm get-parameter --region "${REGION}" --name "${INSTANCE_ID_PARAM}" --query Parameter.Value --output text)
+   aws ec2 modify-instance-attribute --region "${REGION}" --instance-id "${INSTANCE_ID}" --no-disable-api-termination
+   aws ec2 describe-instance-attribute --region "${REGION}" --instance-id "${INSTANCE_ID}" --attribute disableApiTermination --query DisableApiTermination.Value --output text
+
    task destroy VENUE="${VENUE}" COMPONENT=o11y-cloudfront-batch/logstash
    ```
+
+   Expect: the `describe-instance-attribute` command prints `False` before the `logstash` destroy.
 
 4. Destroy the batch bucket:
 
